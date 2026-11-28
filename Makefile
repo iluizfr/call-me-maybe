@@ -1,50 +1,23 @@
-P3 = python3.12
-VENV = .venv
-PIP = $(VENV)/bin/pip
-P3_VENV = $(VENV)/bin/python3.12
-FLAKE8 = $(VENV)/bin/flake8
-MYPY = $(VENV)/bin/mypy
-RM = rm -rf
-MAIN = main.py
-
-
-all: run
+.DEFAULT_GOAL := run
+.PHONY: install run debug clean lint lint-strict
 
 install:
-	$(P3) -m venv $(VENV)
-	$(PIP) install --upgrade pip
-	$(PIP) install -r requirements.txt
+	uv sync
 
 run:
-
-	$(P3_VENV) $(MAIN)
+	uv run python -m src
 
 debug:
-	$(P3_VENV) -m pdp $(MAIN)
+	uv run python -m pdb -m src
 
 clean:
-	$(RM) .mypy_cache
-	find . -type d -name "__pycache__" -exec rm -rf {} +
-	find . -type f -name "*.pyc" -delete
-	clear
-
-fclean:
-	$(RM) $(VENV)
-
-re:
-	fclean install run
+	find src -type d -name __pycache__ -prune -exec rm -rf {} +
+	rm -rf .mypy_cache .pytest_cache .ruff_cache
 
 lint:
-	$(FLAKE8) . --exclude $(VENV)
-	$(MYPY) . \
-		--warn-return-any \
-		--warn-unused-ignores \
-		--ignore-missing-imports \
-		--disallow-untyped-defs \
-		--check-untyped-defs
+	uv run flake8 .
+	uv run mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
 lint-strict:
-	$(FLAKE8) . --exclude $(VENV)
-	$(MYPY) . --strict
-
-.PHONY: all install run debug clean fclean re lint lint-strict
+	uv run flake8 .
+	uv run mypy . --strict --ignore-missing-imports

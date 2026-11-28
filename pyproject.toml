@@ -1,12 +1,19 @@
 [project]
 name = "call-me-maybe"
-version = "0.1.0"
-description = "Introduction to function calling in LLMs"
+version = "1.0.0"
+description = "Function calling with constrained decoding"
 requires-python = ">=3.10"
-dependencies = [
-    "huggingface-hub>=1.28.0",
-    "numpy",
-    "pydantic",
-    "torch>=2.13.0",
-    "transformers>=5.15.1",
-]
+dependencies = ["numpy>=1.26,<3", "pydantic>=2.7,<3", "llm-sdk"]
+
+[tool.uv.sources]
+llm-sdk = { path = "llm_sdk" }
+
+[dependency-groups]
+dev = ["flake8>=7,<8", "mypy>=1.10,<2"]
+
+[tool.mypy]
+exclude = ['^llm_sdk/', '^\.venv/']
+
+[[tool.mypy.overrides]]
+module = ['llm_sdk', 'llm_sdk.*']
+ignore_errors = true

@@ -1,0 +1,98 @@
+call me maybe
+
+	Primeiramente oque é o call me maybe? É um projeto onde devemos utilizar uma llm (large language model)
+que é basicamente um auto complete de texto, que sempre retorna a proxima palavra mais provavel. Por ser uma
+llm "pequena" com só 0.6b de parametros, os resultados não são la muitos precisos, porem com um uma forma
+de restringir oque ela faz podemos obter melhores resultados.
+
+	Exemplo basico de como deve funcionar: rebemos um prompt "qual a soma de 2 + 2?" e usamos a llm para
+retornar um arquivo json com a chamada da função ao invez da resposta.
+
+	Agora a organização do projeto: temos a pasta 'call_me_maybe' que contem a pasta 'data', a 'llm_sdk',
+e a pastata src. A pasta '.venv' vai ser adicionada ao installar a propriedades.
+
+	No root temos o arquivo '.gitignore', arquivo '.flake8', arquiuvo 'Makefile', 'README.md', e 'uv.lock'.
+
+	O programa deve aceitar o caminho padrão para a pasta 'data' e utilizar os prompts dentro de 'input',
+vai ser usado pela llm as definições que estão dentro do 'input'. Por fim escreve na pasta 'outpu' as
+funções que devem ser chamadas, em um formato json.
+
+	O programa é executado com uv run Python -m src ou make run. Isso funciona porque a pasta 'src' é um
+packge.
+
+	Os arquivos da pasta 'src' são: '__ini__.py', '__main__.py', 'decoder.py', 'grammar.py', 'main.py',
+'models.py'. A começar pelos basicos temos o '__ini__.py' onde sua unica função é trasnformar a pasta
+'src' em um modulo de python. A '__main__.py' somente chama a função 'main()' do arquivo main.
+
+	# A função main(): A função main recebe os caminhos dos fucheiros, le as definições das funções, le
+os 'prompts', carrega o modelo llm, carrega o vocabulario do modelo, cria o decoder, processa cada prompt
+e converte os resultados em um ficheiro no formato json.
+
+	Primeiro passo, chamamos a função 'parse_args()' para validar os caminhos que foram dados ou o caminho
+padrão, a função retorna um 'SimpleNamespace' que  é basicamente uma classe para guardar os caminhos. Cada
+atributo do 'SimpleNamespace' é uma classe 'Path', Path é uma classe que tem algumas funções interessantes
+para verificar se o caminho dado é valido (por exemplo o metodo args.functions_definition.exists()) mas no
+geral guarda principalmente o caminho.
+
+	Segundo passo, guradamos as funções em functions com a função 'read_functions()'. A sua responsabilidade
+é abrir o ficheiro que contém as definições das funções, ler o JSON e validar seu conteúdo.
+
+	# A função read_functions(): Recebe um objeto 'Path' e retorna uma lista de 'FunctionDefinition'.
+A classe FunctionDefinition guarda os valores de uma função que o modelo podera usar e usa a herança da
+classe BaseModel. A classe BaseModel basicamente nos permite validar os valores automaticamente.
+Criamos a variavel adpter dp tipo 'TypeAdpter' que é uma ferramenta do Pydantic que permite validar dados
+de acordo com um determinado tipo. Basicamente estamos dizendo ao Pydantic que queremos receber uma lista
+em que cada elemento respeite a estrutura de FunctionDefinition. Depois chamamos a função 'read_json()'
+que simplesmente abri o arquivo e retorna usando 'json.load()' (abrimos usando utf-8 para interpretar
+acentos e caracteres unicode). Depois verificamos se tem pelo menos uma função e se nao tem repetidas
+para nao gerar problemas na llm e retornamos uma lista de FunctionDefinition.
+
+	Voltemos a função main(), agora temos uma função semelhante a anterior, mas agora lemos os prompts
+ao invez das funções
+
+	# Função read_prompts(): A Função retorna uma lista da classe 'Prompt' que só guarda uma string
+e valida com o BaseModel. Igual a função anterior criamos um adpter para verificar se a classe foi
+foi inicializada corretamente, lemos com read_json() e validamos e depois retornamos.
+
+	De volta ao menu, temos a variavel results que guarda os resultados da llm. A 'results' é uma
+lista de dicionarios onde a chave vai ser uma string e o outro valor pode ser qualquer coisa. Até aqui
+ja carregamos todos os dados necessarios para a llm, então se tiver algum prompt, passamos a segunda faze.
+
+	Começamos verificando se tem algum prompt, porque não compensa carregar uma llm sem prompt, e caso
+não tenha, retornamos um arquivo json com uma lista vazia.
+
+	Inicializamos a variavel model com a função load_model(): Onde tentamos importar e retornar um objeto
+da classe 'Small_LLM_Model()'. A variavel contem os metodos como: model.encode(text) que converte texto em ids
+de tokens, mode.decode(ids) que trasnforma ids em text novamente, model.get_logits_from_input_ids(ids) que
+obtém as pontuações dos possiveis proximos tokens, e model.get_path_to_vocab_file() que obtem o caminho do
+ficheiro de vocabulario.
+
+	Agora precisamos de carregar o vocabulario com a função load_vocabulary(): A função recebe um objeto 'Path'
+com o caminho dado pelo metodo do model, e retorna um dicionario onde a chave são inteiros e os valores são bytes.
+Primeiro abrimos e lemos o arquivo, salvamos usando a json.load(), depois precisamos verificar se oque foi
+retornado é da classe dict, se sim, salvamos o model e verificamos se tem a key vocab, caso tenha pegamos os o
+vocab. O objetivo é ter um formato comum do vocab, no formato do numero e do token. Caso o vocab seja uma lista
+damos o idice para o vocab com enumerate e guardamos em entries. Se for dict e a primeira verificação falhou,
+então verificamos se esta no formato (token, indice) se sim invertemos, se não, verificamos se pode estar ("0": " ")
+e somente trasformamos a key em int. Caso o vocab nao seja nada disso, damos raise em um erro.
+	Trasformamos a variavel entries que é um iteravel para uma lista, porque vamos correr a lista mais de uma vez.
+	Depois fazemos uma verificação com a função any() para saber se um caracter especial esta sendo usado para
+encodar os espaços ou outra cena. Criamos a table para podermos obter os valores reais dos caracteres, criamos
+a variavel tokens para guardar os valores e entramos no loop. Percorremos todos os tokens do vocabulario de entries,
+ignoramos tokens invalidos como qualquer coisa que não seja string ou vazio, tambem ignoramos caracteres especiais
+do modelo que são usamos como delimitadores de comandos como (<| ou |>), depois seguimos para a reccuperação dos
+bytes originais: Existem duas formas de converter od tokens em bytes, se contiver caracteres especiais, procuramos
+na table e transformamos cada caracter em byte type, se só tiver caracteres normais, usamos o encode(utf-8). Caso
+for um caracter que não tem na table, geramos uma exeção e usamos o encode(utf-8). Se no final não tiver tokens,
+damos raise em um erro, se não estiver vazio, retornamos os tokens. E voltamos a main().
+
+	A classe Decoder: Decoder recebe dois valores, o modelo e o dicionario de bytes que criamos com o load_vocabulary.
+Qual a responsabilidade do Decoder? garantir que a llm só escolha o token valido ao inves do que tem maior logit, e
+é isso o contrained decoding que é pedido no subject.
+
+	A seguir entramos no loop para carregar cada prompt e fazer uma chamada com a função make_call(): make_call()
+recebe o Decode, prompt, e as funções. Seu trabalho é deixar o modelo escolher e preencher os argumentos. retornamos
+um objeto da classe FunctionCall, que guarda o resultado validando os campos com BaseModel. Primero fazemos um
+contexto para o modelo com a função make_context(): O seu trabalho é retornar uma string com o prompt para o model.
+
+	
