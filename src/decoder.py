@@ -95,11 +95,15 @@ class Decoder(BaseModel):
             encoded = encoded[0]
         return [int(token) for token in encoded]
 
-    def select_token(self, ids: list[int], data: bytes, status: Status,
-        			must_finish: bool = False) -> tuple[int, bytes, bool]:
+    def select_token(self,
+                     ids: list[int],
+                     data: bytes,
+                     status: Status,
+                     must_finish: bool = False) -> tuple[int, bytes, bool]:
         """Mask invalid tokens and greedily choose the best valid one."""
         scores = np.asarray(
-            self.model.get_logits_from_input_ids(ids), dtype=float).reshape(-1).copy()
+            self.model.get_logits_from_input_ids(ids),
+            dtype=float).reshape(-1).copy()
         scores[~np.isfinite(scores)] = -np.inf
         # Start with every token masked. In greedy decoding, only the best
         # valid token needs to be unmasked: lower scores cannot win.

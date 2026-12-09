@@ -31,9 +31,9 @@ def make_context(prompt: str, functions: list[FunctionDefinition]) -> str:
     )
 
 
-def make_call(
-    decoder: Decoder, prompt: str, functions: list[FunctionDefinition]
-	) -> FunctionCall:
+def make_call(decoder: Decoder,
+              prompt: str,
+              functions: list[FunctionDefinition]) -> FunctionCall:
     """Let the model choose a function and fill all required arguments."""
     context = make_context(prompt, functions)
     answer = '{"name": '
@@ -124,7 +124,8 @@ def main() -> int:
                 results.append(call.model_dump())
                 print(f'Processed {index}/{len(prompts)}', file=sys.stderr)
 
-        content = json.dumps(results, indent=2, allow_nan=False, ensure_ascii=False)
+        content = json.dumps(results, indent=2, allow_nan=False,
+                             ensure_ascii=False)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         temporary = args.output.with_name(args.output.name + '.tmp')
 
