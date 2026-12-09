@@ -58,6 +58,10 @@ def make_call(decoder: Decoder,
     call = FunctionCall(prompt=prompt, **result)
     validate_call(call, function)
 
+    for key, parameter in function.parameters.items():
+        if parameter.type == 'number':
+            call.parameters[key] = float(call.parameters[key])
+
     return call
 
 
