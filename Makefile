@@ -52,7 +52,7 @@ fclean: clean
 	rm -rf "$(HF_CACHE_DIR)"
 
 lint:
-	uv run flake8 . --exclude venv/*,.venv/*,src/llm_sdk
+	uv run flake8 . --exclude=.venv/*,llm_sdk
 	uv run mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
 lint-strict:

@@ -237,3 +237,7 @@ not be downloaded. Their actual results are still unverified.
 - NumPy documentation: https://numpy.org/doc/
 - uv documentation: https://docs.astral.sh/uv/
 - Qwen3 model information: https://huggingface.co/Qwen/Qwen3-0.6B
+
+## AI Usage
+
+AI was used to understand how a llm works, debugging ans structuring the project.
