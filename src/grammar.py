@@ -21,9 +21,16 @@ WHITESPACE = ' \t\r\n'
 
 def delimiter_status(text: str, delimiter: str) -> tuple[bool, bool]:
     """Return whether a delimiter is a valid prefix and is complete."""
-    # Allow JSON whitespace between structural characters as well.
-    text = ''.join(char for char in text if char not in WHITESPACE)
-    return delimiter.startswith(text), text == delimiter
+    clean_text = ''
+
+    for char in text:
+        if char not in WHITESPACE:
+            clean_text += char
+
+    valid = delimiter.startswith(clean_text)
+    done = clean_text == delimiter
+
+    return valid, done
 
 
 def choice_status(
@@ -41,6 +48,7 @@ def choice_status(
                 rest = data[len(choice):].decode('ascii')
             except UnicodeDecodeError:
                 continue
+
             valid, done = delimiter_status(rest, delimiter)
             if valid:
                 return valid, done
@@ -51,38 +59,55 @@ def choice_status(
 def string_status(text: str, delimiter: str) -> tuple[bool, bool]:
     """Accept an unfinished JSON string or a closed string and delimiter."""
     match = STRING.match(text)
+
     if match:
-        return delimiter_status(text[match.end():], delimiter)
-    return bool(STRING_PREFIX.fullmatch(text)), False
+        end_position = match.end()
+        remaining_text = text[end_position:]
+        return delimiter_status(remaining_text, delimiter)
+
+    prefix_match = STRING_PREFIX.fullmatch(text)
+    valid = bool(prefix_match)
+
+    return valid, False
 
 
 def number_status(
     text: str, kind: str, delimiter: str
 ) -> tuple[bool, bool]:
     """Accept JSON numbers and their incomplete prefixes."""
+
     pattern = INTEGER if kind == 'integer' else NUMBER
-    match = pattern.match(text)
-    if match:
-        rest = text[match.end():]
-        if rest:
-            valid, done = delimiter_status(rest, delimiter)
-            if valid:
-                if kind == 'number':
-                    try:
-                        if not math.isfinite(float(match.group())):
-                            return False, False
-                    except (ValueError, OverflowError):
-                        return False, False
-                return valid, done
-        elif pattern.fullmatch(text):
-            return True, False
     if text == '-':
         return True, False
-    if kind == 'number' and NUMBER_PREFIX.fullmatch(text):
-        # A decimal point must have a digit before an exponent.
-        if re.search(r'\.[eE]', text):
-            return False, False
-        return True, False
+
+    match = pattern.match(text)
+
+    if match:
+        remaining_text = text[match.end():]
+        if not remaining_text:
+            return True, False
+
+        valid, done = delimiter_status(remaining_text, delimiter)
+
+        if valid:
+            if kind == 'number':
+                try:
+                    number = float(match.group())
+                    if not math.isfinite(number):
+                        return False, False
+                except (ValueError, OverflowError):
+                    return False, False
+            return valid, done
+
+    if kind == 'number':
+        prefix_match = NUMBER_PREFIX.fullmatch(text)
+        if prefix_match:
+            invalid_exponent = re.search(r'\.[eE]', text)
+            if invalid_exponent:
+                return False, False
+
+            return True, False
+
     return False, False
 
 
@@ -93,20 +118,24 @@ def value_status(
     data = data.lstrip(b' \t\r\n')
     if not data:
         return True, False
+
     if kind in ('boolean', 'null'):
         choices = [b'true', b'false'] if kind == 'boolean' else [b'null']
         return choice_status(data, choices, delimiter)
+
     try:
         text = data.decode('utf-8')
     except UnicodeDecodeError as error:
-        # Qwen may split an accented character across several tokens.
         if kind != 'string' or error.reason != 'unexpected end of data':
             return False, False
+
         text = data[:error.start].decode('utf-8')
-        # A partial UTF-8 character is legal only in the body of a string.
         return bool(re.fullmatch(r'"' + STRING_BODY, text)), False
+
     if kind == 'string':
         return string_status(text, delimiter)
+
     if kind in ('number', 'integer'):
         return number_status(text, kind, delimiter)
+
     return False, False
