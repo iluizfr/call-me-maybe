@@ -91,6 +91,7 @@ class Decoder(BaseModel):
         encoded = self.model.encode(text)
         if hasattr(encoded, 'tolist'):
             encoded = encoded.tolist()
+
         if encoded and isinstance(encoded[0], list):
             encoded = encoded[0]
         return [int(token) for token in encoded]
@@ -101,12 +102,13 @@ class Decoder(BaseModel):
                      status: Status,
                      must_finish: bool = False) -> tuple[int, bytes, bool]:
         """Mask invalid tokens and greedily choose the best valid one."""
-        scores = np.asarray(
-            self.model.get_logits_from_input_ids(ids),
-            dtype=float).reshape(-1).copy()
+
+        logits = self.model.get_logits_from_input_ids(ids)
+        scores = np.asarray(logits, dtype=float)
+        scores = scores.reshape(-1)
+        scores = scores.copy()
         scores[~np.isfinite(scores)] = -np.inf
-        # Start with every token masked. In greedy decoding, only the best
-        # valid token needs to be unmasked: lower scores cannot win.
+
         masked_scores = np.full_like(scores, -np.inf)
 
         for index in np.argsort(-scores, kind='stable'):
@@ -114,12 +116,14 @@ class Decoder(BaseModel):
             if scores[token_id] == -np.inf:
                 break
             token = self.vocabulary.get(token_id)
+
             if token:
                 valid, done = status(data + token)
                 if valid and (done or not must_finish):
                     masked_scores[token_id] = scores[token_id]
                     winner = int(np.argmax(masked_scores))
                     return winner, token, done
+
         raise ValueError('No valid next token found')
 
     def generate(self, context: str, status: Status, limit: int) -> str:
@@ -138,10 +142,23 @@ class Decoder(BaseModel):
 
     def function_name(self, context: str, names: list[str]) -> str:
         """Generate a function name from the allowed list, plus a comma."""
-        choices = [json.dumps(name).encode('utf-8') for name in names]
-        limit = max(len(choice) for choice in choices) + 8
-        return self.generate(
-            context, lambda data: choice_status(data, choices, ','), limit)
+        choices: list[bytes] = []
+        for name in names:
+            json_name = json.dumps(name)
+            encoded_name = json_name.encode('utf-8')
+            choices.append(encoded_name)
+
+        lengths: list[int] = []
+        for choice in choices:
+            lengths.append(len(choice))
+
+        max_length = max(lengths)
+        limit = max_length + 8
+
+        def validate(data: bytes) -> tuple[bool, bool]:
+            return choice_status(data, choices, ",")
+
+        return self.generate(context, validate, limit)
 
     def argument(self, context: str, kind: str, delimiter: str) -> str:
         """Generate a typed JSON argument and its closing delimiter."""

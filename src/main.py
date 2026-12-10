@@ -40,6 +40,7 @@ def make_call(decoder: Decoder,
     names = [function.name for function in functions]
     fragment = decoder.function_name(context + answer, names)
     name, _ = json.JSONDecoder().raw_decode(fragment.lstrip())
+
     function = next(f for f in functions if f.name == name)
     answer += fragment + ' "parameters": {'
     arguments = list(function.parameters.items())

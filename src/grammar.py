@@ -27,13 +27,15 @@ def delimiter_status(text: str, delimiter: str) -> tuple[bool, bool]:
 
 
 def choice_status(
-    data: bytes, choices: list[bytes], delimiter: str
-) -> tuple[bool, bool]:
+        data: bytes,
+        choices: list[bytes],
+        delimiter: str) -> tuple[bool, bool]:
     """Allow only prefixes of the available function names."""
     data = data.lstrip(b' \t\r\n')
     for choice in choices:
         if choice.startswith(data):
             return True, False
+
         if data.startswith(choice):
             try:
                 rest = data[len(choice):].decode('ascii')
@@ -42,6 +44,7 @@ def choice_status(
             valid, done = delimiter_status(rest, delimiter)
             if valid:
                 return valid, done
+
     return False, False
 
 
